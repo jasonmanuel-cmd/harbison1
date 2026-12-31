@@ -57,3 +57,13 @@ test('body reader bounds chunked bytes and stalled streams',async()=>{
   await assert.rejects(readJsonBody(request(),4),e=>e.status===413)
   await assert.rejects(readJsonBody(request(),100,10),e=>e.status===408)
 })
+test('recipient hold keeps storage and other copies, not paused CC',async t=>{
+  let saved=0,recipient
+  const h=await harness(t,{getSecret:key=>key==='NOTIFY_EMAIL'?recipient:undefined,saveToSharedCrm:async()=>{saved++;return {duplicate:false}}})
+  await h.call()
+  assert.equal(saved,1)
+  assert.equal(JSON.parse(h.mail[0][1].body)._cc,undefined)
+  recipient='staff@example.test'
+  await h.call()
+  assert.equal(JSON.parse(h.mail[1][1].body)._cc,recipient)
+})

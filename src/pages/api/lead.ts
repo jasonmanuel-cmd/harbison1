@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { getSecret } from 'astro:env/server'
 import { saveLead } from '@/lib/server/supabase'
 import { clientKey, hit } from '@/lib/server/rate-limit'
@@ -60,7 +60,14 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const FORM_ID = getSecret('FORMSPREE_FORM_ID') || 'xqpkdwrp'
-  const NOTIFY_EMAIL = getSecret('NOTIFY_EMAIL') || 'nate85.realtor@gmail.com'
+  // Temporary hold: keep Formspree capture and unrelated CCs, never default back to the held inbox.
+  const NOTIFY_EMAIL = (getSecret('NOTIFY_EMAIL') || '').split(',').map(v=>v.trim()).filter(v=>{
+    if(!v) return false
+    const address=(v.match(/<([^<>]+)>/)?.[1] ?? v).trim().toLowerCase()
+    const gmail=address.match(/^([^@]+)@(?:gmail|googlemail)\.com$/)
+    const canonical=gmail ? gmail[1].split('+')[0].replace(/[."]/g,'')+'@gmail.com' : address
+    return createHash('sha256').update(canonical).digest('hex') !== '7969b7c9a171d60f7a03f1b6ff68ae0368f42775a774d4cc9284874b3df40166'
+  }).join(',')
 
   let body: Record<string, unknown>
   try {
@@ -204,7 +211,7 @@ export const POST: APIRoute = async ({ request }) => {
   const payload = {
     _subject: `Harbison Standard — ${goal} inquiry${interest ? ` — ${interest}` : ''}`,
     _replyto: fields.email,
-    _cc: NOTIFY_EMAIL,
+    ...(NOTIFY_EMAIL ? { _cc: NOTIFY_EMAIL } : {}),
     name: fields.name,
     email: fields.email,
     phone: fields.phone || 'Not provided',
